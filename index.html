@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>COVID Forecasting App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f3f4f6;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        h2,
+        h3 {
+            text-align: center;
+            color: #333;
+        }
+
+        label {
+            font-weight: bold;
+            display: block;
+            margin-top: 10px;
+        }
+
+        input,
+        textarea {
+            width: 100%;
+            padding: 8px;
+            margin-top: 4px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+        }
+
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            width: 100%;
+            padding: 12px;
+            margin-top: 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        .section {
+            margin-top: 25px;
+            padding: 10px;
+            border-radius: 5px;
+            background-color: #eef;
+        }
+
+        .section.user {
+            background-color: #dcf8c6;
+        }
+
+        .section.bot {
+            background-color: #f0f0ff;
+        }
+
+        #chat-input-area {
+            margin-top: 15px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h2>COVID-19 Case Forecasting</h2>
+
+        <!-- Prediction Form -->
+        <form id="predict-form">
+            {% for feature in form_features %}
+            <label>{{ feature }}</label>
+            <input type="number" name="{{ feature }}" step="any" required>
+            {% endfor %}
+            <button type="submit">Predict</button>
+        </form>
+
+        <!-- Prediction + chat output area -->
+        <div id="output-area"></div>
+
+        <!-- Chat input -->
+        <div id="chat-input-area">
+            <textarea id="user-question" placeholder="Ask a question about the prediction..." rows="2"></textarea>
+            <button id="chat-btn">Send Question</button>
+        </div>
+    </div>
+
+    <script>
+        const predictForm = document.getElementById("predict-form");
+        const outputArea = document.getElementById("output-area");
+        const chatBtn = document.getElementById("chat-btn");
+        const userQuestion = document.getElementById("user-question");
+
+        let lastPrediction = null;
+
+        // --- Prediction ---
+        predictForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            const formData = new FormData(predictForm);
+            const data = {};
+            formData.forEach((value, key) => data[key] = parseFloat(value) || 0);
+
+            const res = await fetch("/predict", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data)
+            });
+
+            const result = await res.json();
+            lastPrediction = result.predicted_cases;
+
+            // Display prediction
+            const predDiv = document.createElement("div");
+            predDiv.classList.add("section", "bot");
+            predDiv.innerHTML = `<strong>Predicted new cases:</strong> ${result.predicted_cases.toFixed(2)}`;
+            outputArea.innerHTML = ""; // clear previous outputs
+            outputArea.appendChild(predDiv);
+
+            // Scroll to chat input
+            document.getElementById("chat-input-area").scrollIntoView({ behavior: "smooth" });
+        });
+
+        // --- Chat ---
+        chatBtn.addEventListener("click", async () => {
+            const question = userQuestion.value.trim();
+            if (!question || lastPrediction === null) return;
+
+            // Show user message
+            const userDiv = document.createElement("div");
+            userDiv.classList.add("section", "user");
+            userDiv.innerText = question;
+            outputArea.appendChild(userDiv);
+
+            userQuestion.value = "";
+
+            // Optional: add typing indicator
+            const typingDiv = document.createElement("div");
+            typingDiv.classList.add("section", "bot");
+            typingDiv.innerText = "Typing...";
+            outputArea.appendChild(typingDiv);
+
+            // Collect form features for context
+            const features = {};
+            const formInputs = predictForm.getElementsByTagName('input');
+            for (const input of formInputs) {
+                features[input.name] = parseFloat(input.value) || 0;
+            }
+
+            // Send question to backend
+            const res = await fetch("/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question: question, features: features })
+            });
+
+            const data = await res.json();
+            typingDiv.innerText = data.gemini_response;
+
+            // Scroll to latest
+            typingDiv.scrollIntoView({ behavior: "smooth" });
+        });
+    </script>
+</body>
+
+</html>
